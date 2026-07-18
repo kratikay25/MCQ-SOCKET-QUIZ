@@ -6,6 +6,7 @@ import tkinter as tk
 from tkinter import ttk, messagebox
 
 RESULTS_FILE = "quiz_results.csv"
+LIVE_STATUS_FILE = "live_status.csv"
 
 
 class ProfessorDashboard:
@@ -13,8 +14,8 @@ class ProfessorDashboard:
     def __init__(self, root):
         self.root = root
         self.root.title("Professor Quiz Dashboard")
-        self.root.geometry("1100x700")
-        self.root.minsize(900, 600)
+        self.root.geometry("1150x800")
+        self.root.minsize(950, 700)
 
         self.server_process = None
 
@@ -23,27 +24,30 @@ class ProfessorDashboard:
         self.CARD = "#FFFFFF"
         self.TEXT = "#1F2937"
         self.MUTED = "#6B7280"
+        self.GREEN = "#16A34A"
+        self.RED = "#DC2626"
 
         self.root.configure(bg=self.BG)
 
         self.build_interface()
-        self.load_results()
+        self.load_all_data()
         self.auto_refresh()
 
-        # Properly stop server when dashboard closes
         self.root.protocol(
             "WM_DELETE_WINDOW",
             self.close_application
         )
 
 
-    # ==========================================
+    # ==================================================
     # BUILD INTERFACE
-    # ==========================================
+    # ==================================================
 
     def build_interface(self):
 
+        # ------------------------------
         # HEADER
+        # ------------------------------
 
         header = tk.Frame(
             self.root,
@@ -53,7 +57,7 @@ class ProfessorDashboard:
         header.pack(
             fill="x",
             padx=40,
-            pady=(30, 15)
+            pady=(25, 10)
         )
 
         tk.Label(
@@ -73,9 +77,9 @@ class ProfessorDashboard:
         ).pack(pady=5)
 
 
-        # ==========================================
+        # ------------------------------
         # STATISTICS
-        # ==========================================
+        # ------------------------------
 
         stats_frame = tk.Frame(
             self.root,
@@ -88,121 +92,39 @@ class ProfessorDashboard:
             pady=10
         )
 
-        # Completed
-
-        completed_card = tk.Frame(
+        self.completed_label = self.create_stat_card(
             stats_frame,
-            bg=self.CARD,
-            padx=40,
-            pady=20
+            "Completed Quizzes"
         )
 
-        completed_card.pack(
-            side="left",
-            expand=True,
-            fill="x",
-            padx=10
-        )
-
-        tk.Label(
-            completed_card,
-            text="Completed Quizzes",
-            font=("Arial", 12),
-            bg=self.CARD,
-            fg=self.MUTED
-        ).pack()
-
-        self.completed_label = tk.Label(
-            completed_card,
-            text="0",
-            font=("Arial", 28, "bold"),
-            bg=self.CARD,
-            fg=self.TEXT
-        )
-
-        self.completed_label.pack()
-
-
-        # Average
-
-        average_card = tk.Frame(
+        self.active_label = self.create_stat_card(
             stats_frame,
-            bg=self.CARD,
-            padx=40,
-            pady=20
+            "Students In Progress"
         )
 
-        average_card.pack(
-            side="left",
-            expand=True,
-            fill="x",
-            padx=10
-        )
-
-        tk.Label(
-            average_card,
-            text="Class Average",
-            font=("Arial", 12),
-            bg=self.CARD,
-            fg=self.MUTED
-        ).pack()
-
-        self.average_label = tk.Label(
-            average_card,
-            text="0%",
-            font=("Arial", 28, "bold"),
-            bg=self.CARD,
-            fg=self.TEXT
-        )
-
-        self.average_label.pack()
-
-
-        # Highest
-
-        highest_card = tk.Frame(
+        self.average_label = self.create_stat_card(
             stats_frame,
-            bg=self.CARD,
-            padx=40,
-            pady=20
+            "Class Average"
         )
 
-        highest_card.pack(
-            side="left",
-            expand=True,
-            fill="x",
-            padx=10
+        self.highest_label = self.create_stat_card(
+            stats_frame,
+            "Highest Score"
         )
 
-        tk.Label(
-            highest_card,
-            text="Highest Score",
-            font=("Arial", 12),
-            bg=self.CARD,
-            fg=self.MUTED
-        ).pack()
 
-        self.highest_label = tk.Label(
-            highest_card,
-            text="0%",
-            font=("Arial", 28, "bold"),
-            bg=self.CARD,
-            fg=self.TEXT
-        )
-
-        self.highest_label.pack()
-
-
-        # ==========================================
+        # ------------------------------
         # SERVER STATUS
-        # ==========================================
+        # ------------------------------
 
         status_frame = tk.Frame(
             self.root,
             bg=self.BG
         )
 
-        status_frame.pack(pady=5)
+        status_frame.pack(
+            pady=(5, 10)
+        )
 
         tk.Label(
             status_frame,
@@ -210,14 +132,16 @@ class ProfessorDashboard:
             font=("Arial", 12, "bold"),
             bg=self.BG,
             fg=self.TEXT
-        ).pack(side="left")
+        ).pack(
+            side="left"
+        )
 
         self.server_status = tk.Label(
             status_frame,
             text="● OFFLINE",
             font=("Arial", 12, "bold"),
             bg=self.BG,
-            fg="#DC2626"
+            fg=self.RED
         )
 
         self.server_status.pack(
@@ -226,21 +150,146 @@ class ProfessorDashboard:
         )
 
 
-        # ==========================================
-        # RESULTS TABLE
-        # ==========================================
+        # ==================================================
+        # LIVE STUDENTS
+        # ==================================================
 
-        table_card = tk.Frame(
+        live_section = tk.Frame(
             self.root,
             bg=self.CARD
         )
 
-        table_card.pack(
+        live_section.pack(
             fill="both",
             expand=True,
             padx=50,
-            pady=20
+            pady=(5, 10)
         )
+
+        tk.Label(
+            live_section,
+            text="LIVE STUDENT ACTIVITY",
+            font=("Arial", 15, "bold"),
+            bg=self.CARD,
+            fg=self.TEXT
+        ).pack(
+            anchor="w",
+            padx=20,
+            pady=(15, 8)
+        )
+
+
+        live_columns = (
+            "student",
+            "quiz_id",
+            "progress",
+            "status",
+            "connected"
+        )
+
+
+        self.live_table = ttk.Treeview(
+            live_section,
+            columns=live_columns,
+            show="headings",
+            height=5
+        )
+
+
+        live_headings = {
+            "student": "Student",
+            "quiz_id": "Quiz ID",
+            "progress": "Progress",
+            "status": "Status",
+            "connected": "Connected Time"
+        }
+
+
+        for column, heading in live_headings.items():
+
+            self.live_table.heading(
+                column,
+                text=heading
+            )
+
+
+        self.live_table.column(
+            "student",
+            width=180
+        )
+
+        self.live_table.column(
+            "quiz_id",
+            width=200
+        )
+
+        self.live_table.column(
+            "progress",
+            width=120,
+            anchor="center"
+        )
+
+        self.live_table.column(
+            "status",
+            width=150,
+            anchor="center"
+        )
+
+        self.live_table.column(
+            "connected",
+            width=150,
+            anchor="center"
+        )
+
+
+        self.live_table.pack(
+            fill="both",
+            expand=True,
+            padx=15,
+            pady=(0, 15)
+        )
+
+
+        # ==================================================
+        # COMPLETED RESULTS
+        # ==================================================
+
+        results_section = tk.Frame(
+            self.root,
+            bg=self.CARD
+        )
+
+        results_section.pack(
+            fill="both",
+            expand=True,
+            padx=50,
+            pady=(10, 15)
+        )
+
+
+        tk.Label(
+            results_section,
+            text="COMPLETED QUIZ RESULTS",
+            font=("Arial", 15, "bold"),
+            bg=self.CARD,
+            fg=self.TEXT
+        ).pack(
+            anchor="w",
+            padx=20,
+            pady=(15, 8)
+        )
+
+
+        table_frame = tk.Frame(
+            results_section,
+            bg=self.CARD
+        )
+
+        table_frame.pack(
+            fill="both",
+            expand=True
+        )
+
 
         columns = (
             "student",
@@ -251,11 +300,14 @@ class ProfessorDashboard:
             "time"
         )
 
+
         self.table = ttk.Treeview(
-            table_card,
+            table_frame,
             columns=columns,
-            show="headings"
+            show="headings",
+            height=6
         )
+
 
         headings = {
             "student": "Student",
@@ -266,11 +318,14 @@ class ProfessorDashboard:
             "time": "Submission Time"
         }
 
+
         for column, heading in headings.items():
+
             self.table.heading(
                 column,
                 text=heading
             )
+
 
         self.table.column(
             "student",
@@ -279,7 +334,7 @@ class ProfessorDashboard:
 
         self.table.column(
             "quiz_id",
-            width=150
+            width=160
         )
 
         self.table.column(
@@ -305,35 +360,39 @@ class ProfessorDashboard:
             width=170
         )
 
+
         scrollbar = ttk.Scrollbar(
-            table_card,
+            table_frame,
             orient="vertical",
             command=self.table.yview
         )
 
+
         self.table.configure(
             yscrollcommand=scrollbar.set
         )
+
 
         self.table.pack(
             side="left",
             fill="both",
             expand=True,
             padx=(15, 0),
-            pady=15
+            pady=(0, 15)
         )
+
 
         scrollbar.pack(
             side="right",
             fill="y",
             padx=(0, 15),
-            pady=15
+            pady=(0, 15)
         )
 
 
-        # ==========================================
+        # ==================================================
         # BUTTONS
-        # ==========================================
+        # ==================================================
 
         button_frame = tk.Frame(
             self.root,
@@ -341,8 +400,9 @@ class ProfessorDashboard:
         )
 
         button_frame.pack(
-            pady=(0, 25)
+            pady=(0, 20)
         )
+
 
         self.server_button = tk.Button(
             button_frame,
@@ -358,17 +418,19 @@ class ProfessorDashboard:
             ipady=7
         )
 
+
         tk.Button(
             button_frame,
-            text="Refresh Results",
+            text="Refresh Dashboard",
             font=("Arial", 12, "bold"),
-            width=16,
-            command=self.load_results
+            width=18,
+            command=self.load_all_data
         ).pack(
             side="left",
             padx=8,
             ipady=7
         )
+
 
         tk.Button(
             button_frame,
@@ -383,24 +445,196 @@ class ProfessorDashboard:
         )
 
 
-    # ==========================================
-    # LOAD RESULTS
-    # ==========================================
+    # ==================================================
+    # CREATE STAT CARD
+    # ==================================================
+
+    def create_stat_card(
+        self,
+        parent,
+        title
+    ):
+
+        card = tk.Frame(
+            parent,
+            bg=self.CARD,
+            padx=25,
+            pady=15
+        )
+
+        card.pack(
+            side="left",
+            expand=True,
+            fill="x",
+            padx=7
+        )
+
+
+        tk.Label(
+            card,
+            text=title,
+            font=("Arial", 11),
+            bg=self.CARD,
+            fg=self.MUTED
+        ).pack()
+
+
+        value_label = tk.Label(
+            card,
+            text="0",
+            font=("Arial", 25, "bold"),
+            bg=self.CARD,
+            fg=self.TEXT
+        )
+
+        value_label.pack()
+
+
+        return value_label
+
+
+    # ==================================================
+    # LOAD EVERYTHING
+    # ==================================================
+
+    def load_all_data(self):
+
+        self.load_live_status()
+        self.load_results()
+
+
+    # ==================================================
+    # LOAD LIVE STUDENT STATUS
+    # ==================================================
+
+    def load_live_status(self):
+
+        for row in self.live_table.get_children():
+
+            self.live_table.delete(
+                row
+            )
+
+
+        active_count = 0
+
+
+        if not os.path.exists(
+            LIVE_STATUS_FILE
+        ):
+
+            self.active_label.config(
+                text="0"
+            )
+
+            return
+
+
+        try:
+
+            with open(
+                LIVE_STATUS_FILE,
+                "r",
+                newline=""
+            ) as file:
+
+                reader = csv.DictReader(
+                    file
+                )
+
+
+                for row in reader:
+
+                    status = row.get(
+                        "Status",
+                        ""
+                    )
+
+
+                    if status == "IN PROGRESS":
+
+                        active_count += 1
+
+
+                    self.live_table.insert(
+                        "",
+                        "end",
+                        values=(
+
+                            row.get(
+                                "Student Name",
+                                ""
+                            ),
+
+                            row.get(
+                                "Quiz ID",
+                                ""
+                            ),
+
+                            row.get(
+                                "Progress",
+                                ""
+                            ),
+
+                            status,
+
+                            row.get(
+                                "Connected Time",
+                                ""
+                            )
+                        )
+                    )
+
+
+        except Exception as e:
+
+            print(
+                "Live status read error:",
+                e
+            )
+
+
+        self.active_label.config(
+            text=str(
+                active_count
+            )
+        )
+
+
+    # ==================================================
+    # LOAD COMPLETED RESULTS
+    # ==================================================
 
     def load_results(self):
 
         for row in self.table.get_children():
-            self.table.delete(row)
 
-        if not os.path.exists(RESULTS_FILE):
+            self.table.delete(
+                row
+            )
 
-            self.completed_label.config(text="0")
-            self.average_label.config(text="0%")
-            self.highest_label.config(text="0%")
+
+        if not os.path.exists(
+            RESULTS_FILE
+        ):
+
+            self.completed_label.config(
+                text="0"
+            )
+
+            self.average_label.config(
+                text="0%"
+            )
+
+            self.highest_label.config(
+                text="0%"
+            )
 
             return
 
+
         results = []
+
 
         try:
 
@@ -410,67 +644,126 @@ class ProfessorDashboard:
                 newline=""
             ) as file:
 
-                reader = csv.DictReader(file)
+                reader = csv.DictReader(
+                    file
+                )
+
 
                 for row in reader:
 
-                    results.append(row)
+                    results.append(
+                        row
+                    )
+
 
                     self.table.insert(
                         "",
                         "end",
                         values=(
-                            row["Student Name"],
-                            row["Quiz ID"],
-                            row["Score"],
-                            row["Percentage"],
-                            row["Status"],
-                            row["Submission Time"]
+
+                            row.get(
+                                "Student Name",
+                                ""
+                            ),
+
+                            row.get(
+                                "Quiz ID",
+                                ""
+                            ),
+
+                            row.get(
+                                "Score",
+                                ""
+                            ),
+
+                            row.get(
+                                "Percentage",
+                                ""
+                            ),
+
+                            row.get(
+                                "Status",
+                                ""
+                            ),
+
+                            row.get(
+                                "Submission Time",
+                                ""
+                            )
                         )
                     )
 
+
         except Exception as e:
 
-            messagebox.showerror(
-                "Results Error",
-                f"Unable to read results:\n{e}"
+            print(
+                "Results read error:",
+                e
             )
 
             return
 
 
-        # Statistics
+        # ------------------------------
+        # CALCULATE STATISTICS
+        # ------------------------------
 
         percentages = []
+
 
         for result in results:
 
             try:
 
-                value = float(
-                    result[
-                        "Percentage"
-                    ].replace("%", "")
+                percentage = float(
+
+                    result.get(
+                        "Percentage",
+                        "0"
+                    ).replace(
+                        "%",
+                        ""
+                    )
                 )
 
-                percentages.append(value)
 
-            except (ValueError, KeyError):
+                percentages.append(
+                    percentage
+                )
+
+
+            except ValueError:
 
                 pass
 
 
-        completed = len(results)
+        completed = len(
+            results
+        )
+
 
         if percentages:
 
             average = round(
-                sum(percentages)
-                / len(percentages),
+
+                sum(
+                    percentages
+                )
+
+                /
+
+                len(
+                    percentages
+                ),
+
                 1
             )
 
-            highest = max(percentages)
+
+            highest = max(
+                percentages
+            )
+
 
         else:
 
@@ -479,31 +772,42 @@ class ProfessorDashboard:
 
 
         self.completed_label.config(
-            text=str(completed)
+            text=str(
+                completed
+            )
         )
+
 
         self.average_label.config(
             text=f"{average}%"
         )
+
 
         self.highest_label.config(
             text=f"{highest}%"
         )
 
 
-    # ==========================================
+    # ==================================================
     # SERVER CONTROL
-    # ==========================================
+    # ==================================================
 
     def toggle_server(self):
 
         if (
-            self.server_process is None
-            or self.server_process.poll()
+
+            self.server_process
+            is None
+
+            or
+
+            self.server_process.poll()
             is not None
+
         ):
 
             self.start_server()
+
 
         else:
 
@@ -514,18 +818,21 @@ class ProfessorDashboard:
 
         try:
 
-            self.server_process = subprocess.Popen(
-                [
-                    sys.executable,
-                    "server.py"
-                ]
+            self.server_process = (
+                subprocess.Popen(
+                    [
+                        sys.executable,
+                        "server.py"
+                    ]
+                )
             )
 
-            # Give server a moment to start
+
             self.root.after(
                 700,
                 self.check_server_started
             )
+
 
         except Exception as e:
 
@@ -538,28 +845,38 @@ class ProfessorDashboard:
     def check_server_started(self):
 
         if (
+
             self.server_process
-            and self.server_process.poll()
+
+            and
+
+            self.server_process.poll()
             is None
+
         ):
 
             self.server_button.config(
                 text="Stop Quiz Server"
             )
 
+
             self.server_status.config(
                 text="● ONLINE",
-                fg="#16A34A"
+                fg=self.GREEN
             )
+
 
         else:
 
             self.server_process = None
 
+
             messagebox.showerror(
+
                 "Server Error",
+
                 "The server could not start.\n\n"
-                "Make sure another server is not already "
+                "Another server may already be "
                 "running on port 5000."
             )
 
@@ -570,15 +887,18 @@ class ProfessorDashboard:
 
             self.server_process.terminate()
 
+
             try:
 
                 self.server_process.wait(
                     timeout=3
                 )
 
+
             except subprocess.TimeoutExpired:
 
                 self.server_process.kill()
+
 
             self.server_process = None
 
@@ -587,15 +907,16 @@ class ProfessorDashboard:
             text="Start Quiz Server"
         )
 
+
         self.server_status.config(
             text="● OFFLINE",
-            fg="#DC2626"
+            fg=self.RED
         )
 
 
-    # ==========================================
+    # ==================================================
     # OPEN RESULTS
-    # ==========================================
+    # ==================================================
 
     def open_results(self):
 
@@ -622,11 +943,13 @@ class ProfessorDashboard:
                     ]
                 )
 
+
             elif os.name == "nt":
 
                 os.startfile(
                     RESULTS_FILE
                 )
+
 
             else:
 
@@ -637,6 +960,7 @@ class ProfessorDashboard:
                     ]
                 )
 
+
         except Exception as e:
 
             messagebox.showerror(
@@ -645,13 +969,14 @@ class ProfessorDashboard:
             )
 
 
-    # ==========================================
+    # ==================================================
     # AUTO REFRESH
-    # ==========================================
+    # ==================================================
 
     def auto_refresh(self):
 
-        self.load_results()
+        self.load_all_data()
+
 
         self.root.after(
             2000,
@@ -659,33 +984,41 @@ class ProfessorDashboard:
         )
 
 
-    # ==========================================
+    # ==================================================
     # CLOSE APPLICATION
-    # ==========================================
+    # ==================================================
 
     def close_application(self):
 
         if (
+
             self.server_process
-            and self.server_process.poll()
+
+            and
+
+            self.server_process.poll()
             is None
+
         ):
 
             self.server_process.terminate()
 
+
         self.root.destroy()
 
 
-# ==============================================
+# ======================================================
 # START APPLICATION
-# ==============================================
+# ======================================================
 
 if __name__ == "__main__":
 
     root = tk.Tk()
 
+
     app = ProfessorDashboard(
         root
     )
+
 
     root.mainloop()

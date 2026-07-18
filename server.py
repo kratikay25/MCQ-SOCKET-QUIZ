@@ -10,29 +10,37 @@ from protocol import send_message, receive_message
 from questions import questions
 
 
-# --------------------------------
-# Quiz Configuration
-# --------------------------------
+# =====================================================
+# CONFIGURATION
+# =====================================================
 
 QUESTIONS_PER_STUDENT = 5
+
 RESULTS_FILE = "quiz_results.csv"
+LIVE_STATUS_FILE = "live_status.csv"
 
 
-# --------------------------------
-# Shared Results
-# --------------------------------
+# =====================================================
+# SHARED DATA
+# =====================================================
 
 results = []
+
 results_lock = threading.Lock()
+live_status_lock = threading.Lock()
+
+active_students = {}
 
 
-# --------------------------------
-# Save Result to CSV
-# --------------------------------
+# =====================================================
+# SAVE COMPLETED RESULT
+# =====================================================
 
 def save_result_to_csv(result):
 
-    file_exists = os.path.exists(RESULTS_FILE)
+    file_exists = os.path.exists(
+        RESULTS_FILE
+    )
 
     with open(
         RESULTS_FILE,
@@ -42,7 +50,6 @@ def save_result_to_csv(result):
 
         writer = csv.writer(file)
 
-        # Add headings when file is created
         if not file_exists:
 
             writer.writerow([
@@ -66,9 +73,137 @@ def save_result_to_csv(result):
         ])
 
 
-# --------------------------------
-# Server Setup
-# --------------------------------
+# =====================================================
+# UPDATE LIVE STATUS FILE
+# =====================================================
+
+def update_live_status_file():
+
+    with live_status_lock:
+
+        with open(
+            LIVE_STATUS_FILE,
+            "w",
+            newline=""
+        ) as file:
+
+            writer = csv.writer(file)
+
+            writer.writerow([
+                "Student Name",
+                "Quiz ID",
+                "Progress",
+                "Status",
+                "Connected Time"
+            ])
+
+            for student in active_students.values():
+
+                writer.writerow([
+                    student["name"],
+                    student["quiz_id"],
+                    student["progress"],
+                    student["status"],
+                    student["connected_time"]
+                ])
+
+
+# =====================================================
+# ADD ACTIVE STUDENT
+# =====================================================
+
+def add_active_student(
+    quiz_id,
+    student_name
+):
+
+    with live_status_lock:
+
+        active_students[
+            quiz_id
+        ] = {
+
+            "name":
+                student_name,
+
+            "quiz_id":
+                quiz_id,
+
+            "progress":
+                f"0/{QUESTIONS_PER_STUDENT}",
+
+            "status":
+                "IN PROGRESS",
+
+            "connected_time":
+                datetime.now().strftime(
+                    "%H:%M:%S"
+                )
+        }
+
+    update_live_status_file()
+
+
+# =====================================================
+# UPDATE STUDENT PROGRESS
+# =====================================================
+
+def update_student_progress(
+    quiz_id,
+    completed_questions
+):
+
+    with live_status_lock:
+
+        if quiz_id in active_students:
+
+            active_students[
+                quiz_id
+            ][
+                "progress"
+            ] = (
+
+                f"{completed_questions}/"
+                f"{QUESTIONS_PER_STUDENT}"
+            )
+
+    update_live_status_file()
+
+
+# =====================================================
+# MARK STUDENT COMPLETED
+# =====================================================
+
+def mark_student_completed(
+    quiz_id
+):
+
+    with live_status_lock:
+
+        if quiz_id in active_students:
+
+            active_students[
+                quiz_id
+            ][
+                "progress"
+            ] = (
+
+                f"{QUESTIONS_PER_STUDENT}/"
+                f"{QUESTIONS_PER_STUDENT}"
+            )
+
+            active_students[
+                quiz_id
+            ][
+                "status"
+            ] = "COMPLETED"
+
+    update_live_status_file()
+
+
+# =====================================================
+# SERVER SETUP
+# =====================================================
 
 server = socket.socket(
     socket.AF_INET,
@@ -81,13 +216,21 @@ server.setsockopt(
     1
 )
 
-server.bind((HOST, PORT))
-server.listen(MAX_CLIENTS)
+server.bind(
+    (
+        HOST,
+        PORT
+    )
+)
+
+server.listen(
+    MAX_CLIENTS
+)
 
 
-# --------------------------------
-# Generate Random Quiz
-# --------------------------------
+# =====================================================
+# GENERATE RANDOM QUIZ
+# =====================================================
 
 def generate_quiz():
 
@@ -102,20 +245,25 @@ def generate_quiz():
     )
 
 
-# --------------------------------
-# Show Professor Results
-# --------------------------------
+# =====================================================
+# SHOW PROFESSOR RESULTS
+# =====================================================
 
 def show_results():
 
-    print("\n" + "=" * 75)
+    print(
+        "\n"
+        + "=" * 75
+    )
 
     print(
         "                     "
         "PROFESSOR RESULTS DASHBOARD"
     )
 
-    print("=" * 75)
+    print(
+        "=" * 75
+    )
 
     print(
         f"{'Student':<20}"
@@ -124,7 +272,9 @@ def show_results():
         f"{'Status':<15}"
     )
 
-    print("-" * 75)
+    print(
+        "-" * 75
+    )
 
     with results_lock:
 
@@ -137,19 +287,23 @@ def show_results():
                 f"{result['status']:<15}"
             )
 
-    print("=" * 75)
+    print(
+        "=" * 75
+    )
 
     print(
         f"Completed Quizzes: "
         f"{len(results)}"
     )
 
-    print("=" * 75)
+    print(
+        "=" * 75
+    )
 
 
-# --------------------------------
-# Handle Student
-# --------------------------------
+# =====================================================
+# HANDLE STUDENT
+# =====================================================
 
 def handle_student(
     client_socket,
@@ -157,6 +311,7 @@ def handle_student(
 ):
 
     student_name = "Unknown"
+    quiz_id = None
 
     try:
 
@@ -166,7 +321,10 @@ def handle_student(
             f"{address[1]}"
         )
 
-        # Request student name
+
+        # -----------------------------------------
+        # REQUEST STUDENT NAME
+        # -----------------------------------------
 
         send_message(
             client_socket,
@@ -178,16 +336,21 @@ def handle_student(
         )
 
         if not student_name:
+
             return
 
 
-        # Generate randomized quiz
+        # -----------------------------------------
+        # CREATE QUIZ
+        # -----------------------------------------
 
         student_quiz = generate_quiz()
 
         quiz_id = (
             datetime.now()
-            .strftime("%H%M%S%f")
+            .strftime(
+                "%H%M%S%f"
+            )
         )
 
 
@@ -202,14 +365,28 @@ def handle_student(
         )
 
         print(
-            f"Quiz ID: {quiz_id}"
+            f"Quiz ID: "
+            f"{quiz_id}"
         )
 
 
-        # Inform student about quiz
+        # -----------------------------------------
+        # ADD TO LIVE DASHBOARD
+        # -----------------------------------------
+
+        add_active_student(
+            quiz_id,
+            student_name
+        )
+
+
+        # -----------------------------------------
+        # SEND QUIZ INFORMATION
+        # -----------------------------------------
 
         send_message(
             client_socket,
+
             f"ASSIGNED_SET:"
             f"Random Quiz "
             f"{quiz_id[-4:]}"
@@ -219,9 +396,9 @@ def handle_student(
         score = 0
 
 
-        # --------------------------------
-        # Send Questions
-        # --------------------------------
+        # =========================================
+        # SEND QUESTIONS
+        # =========================================
 
         for number, question in enumerate(
             student_quiz,
@@ -239,7 +416,9 @@ def handle_student(
                 f"\n\n"
 
                 + "\n".join(
-                    question["options"]
+                    question[
+                        "options"
+                    ]
                 )
             )
 
@@ -256,17 +435,37 @@ def handle_student(
 
 
             if not answer:
+
                 return
 
 
-            # Check answer
+            # -------------------------------------
+            # CHECK ANSWER
+            # -------------------------------------
 
-            if answer == question["answer"]:
+            if (
+                answer
+                == question[
+                    "answer"
+                ]
+            ):
 
                 score += 1
 
 
-            # Do not reveal correct answer
+            # -------------------------------------
+            # UPDATE LIVE PROGRESS
+            # -------------------------------------
+
+            update_student_progress(
+                quiz_id,
+                number
+            )
+
+
+            # -------------------------------------
+            # ACKNOWLEDGE ANSWER
+            # -------------------------------------
 
             send_message(
                 client_socket,
@@ -274,27 +473,31 @@ def handle_student(
             )
 
 
-        # --------------------------------
-        # Calculate Result
-        # --------------------------------
+        # =========================================
+        # CALCULATE RESULT
+        # =========================================
 
         total_questions = len(
             student_quiz
         )
 
         percentage = round(
+
             (
                 score
-                / total_questions
+                /
+                total_questions
             )
+
             * 100,
+
             2
         )
 
 
-        # --------------------------------
-        # Create Result Record
-        # --------------------------------
+        # =========================================
+        # CREATE RESULT
+        # =========================================
 
         result_data = {
 
@@ -316,7 +519,9 @@ def handle_student(
         }
 
 
-        # Add to live results
+        # -----------------------------------------
+        # STORE RESULT IN MEMORY
+        # -----------------------------------------
 
         with results_lock:
 
@@ -325,16 +530,27 @@ def handle_student(
             )
 
 
-        # Save permanently
+        # -----------------------------------------
+        # SAVE PERMANENT RESULT
+        # -----------------------------------------
 
         save_result_to_csv(
             result_data
         )
 
 
-        # --------------------------------
-        # Send Final Result
-        # --------------------------------
+        # -----------------------------------------
+        # UPDATE LIVE STATUS
+        # -----------------------------------------
+
+        mark_student_completed(
+            quiz_id
+        )
+
+
+        # =========================================
+        # SEND FINAL RESULT
+        # =========================================
 
         final_result = (
 
@@ -365,9 +581,9 @@ def handle_student(
         )
 
 
-        # --------------------------------
-        # Professor Output
-        # --------------------------------
+        # =========================================
+        # TERMINAL OUTPUT
+        # =========================================
 
         print(
             f"\nQuiz submitted by: "
@@ -408,18 +624,29 @@ def handle_student(
         )
 
 
-# --------------------------------
-# Start Server
-# --------------------------------
+# =====================================================
+# INITIALIZE LIVE STATUS FILE
+# =====================================================
 
-print("=" * 70)
+update_live_status_file()
+
+
+# =====================================================
+# START SERVER
+# =====================================================
+
+print(
+    "=" * 70
+)
 
 print(
     "              "
     "CLASSROOM MCQ QUIZ SERVER"
 )
 
-print("=" * 70)
+print(
+    "=" * 70
+)
 
 print(
     f"Server running on "
@@ -447,11 +674,18 @@ print(
 )
 
 print(
+    f"Live Status File: "
+    f"{LIVE_STATUS_FILE}"
+)
+
+print(
     "\nWaiting for students "
     "to connect..."
 )
 
-print("=" * 70)
+print(
+    "=" * 70
+)
 
 
 try:
@@ -462,19 +696,19 @@ try:
             server.accept()
         )
 
-        student_thread = (
-            threading.Thread(
 
-                target=handle_student,
+        student_thread = threading.Thread(
 
-                args=(
-                    client_socket,
-                    address
-                ),
+            target=handle_student,
 
-                daemon=True
-            )
+            args=(
+                client_socket,
+                address
+            ),
+
+            daemon=True
         )
+
 
         student_thread.start()
 
