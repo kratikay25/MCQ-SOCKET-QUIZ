@@ -16,9 +16,9 @@ class StudentQuizApp:
         self.root.geometry("850x650")
         self.root.minsize(750, 600)
 
-        # -----------------------------
-        # Theme
-        # -----------------------------
+        # ==========================================
+        # THEME
+        # ==========================================
 
         self.BG = "#F4F6F8"
         self.CARD = "#FFFFFF"
@@ -28,25 +28,21 @@ class StudentQuizApp:
         self.PRIMARY_ACTIVE = "#1D4ED8"
         self.SUCCESS = "#15803D"
 
-        self.root.configure(
-            bg=self.BG
-        )
+        self.root.configure(bg=self.BG)
 
-        # -----------------------------
-        # Application State
-        # -----------------------------
+        # ==========================================
+        # APPLICATION STATE
+        # ==========================================
 
         self.client = None
         self.student_name = ""
         self.quiz_name = ""
 
-        self.selected_answer = tk.StringVar(
-            value=""
-        )
+        self.selected_answer = tk.StringVar(value="")
 
-        # -----------------------------
-        # Main Container
-        # -----------------------------
+        # ==========================================
+        # MAIN CONTAINER
+        # ==========================================
 
         self.container = tk.Frame(
             self.root,
@@ -61,20 +57,19 @@ class StudentQuizApp:
         self.show_login_screen()
 
 
-    # =================================================
+    # ==========================================
     # CLEAR CURRENT SCREEN
-    # =================================================
+    # ==========================================
 
     def clear_screen(self):
 
         for widget in self.container.winfo_children():
-
             widget.destroy()
 
 
-    # =================================================
+    # ==========================================
     # LOGIN SCREEN
-    # =================================================
+    # ==========================================
 
     def show_login_screen(self):
 
@@ -95,68 +90,47 @@ class StudentQuizApp:
             anchor="center"
         )
 
-
         # Title
 
         tk.Label(
             login_frame,
             text="CLASSROOM MCQ QUIZ",
-            font=(
-                "Arial",
-                28,
-                "bold"
-            ),
+            font=("Arial", 28, "bold"),
             bg=self.CARD,
             fg=self.TEXT
         ).pack(
             pady=(0, 15)
         )
 
-
         # Subtitle
 
         tk.Label(
             login_frame,
             text="Student Login",
-            font=(
-                "Arial",
-                18,
-                "bold"
-            ),
+            font=("Arial", 18, "bold"),
             bg=self.CARD,
             fg=self.TEXT
         ).pack(
             pady=10
         )
 
-
         # Instructions
 
         tk.Label(
             login_frame,
-            text=(
-                "Enter your name "
-                "to begin the quiz"
-            ),
-            font=(
-                "Arial",
-                12
-            ),
+            text="Enter your name to begin the quiz",
+            font=("Arial", 12),
             bg=self.CARD,
             fg=self.MUTED
         ).pack(
             pady=(5, 15)
         )
 
-
         # Name Entry
 
         self.name_entry = tk.Entry(
             login_frame,
-            font=(
-                "Arial",
-                16
-            ),
+            font=("Arial", 16),
             width=30,
             justify="center",
             bg="#FFFFFF",
@@ -173,26 +147,18 @@ class StudentQuizApp:
 
         self.name_entry.focus_set()
 
-
         # Connect Button
 
         self.connect_button = tk.Button(
             login_frame,
             text="Connect & Start Quiz",
-            font=(
-                "Arial",
-                14,
-                "bold"
-            ),
+            font=("Arial", 14, "bold"),
             width=24,
             bg=self.PRIMARY,
             fg="#FFFFFF",
-            activebackground=
-                self.PRIMARY_ACTIVE,
-            activeforeground=
-                "#FFFFFF",
-            command=
-                self.start_connection
+            activebackground=self.PRIMARY_ACTIVE,
+            activeforeground="#FFFFFF",
+            command=self.start_connection
         )
 
         self.connect_button.pack(
@@ -200,16 +166,12 @@ class StudentQuizApp:
             ipady=8
         )
 
-
         # Status
 
         self.status_label = tk.Label(
             login_frame,
             text="",
-            font=(
-                "Arial",
-                11
-            ),
+            font=("Arial", 11),
             bg=self.CARD,
             fg=self.MUTED
         )
@@ -218,28 +180,21 @@ class StudentQuizApp:
             pady=5
         )
 
-
         # Press Enter to start
 
         self.root.bind(
             "<Return>",
-            lambda event:
-                self.start_connection()
+            lambda event: self.start_connection()
         )
 
 
-    # =================================================
+    # ==========================================
     # START CONNECTION
-    # =================================================
+    # ==========================================
 
     def start_connection(self):
 
-        self.student_name = (
-            self.name_entry
-            .get()
-            .strip()
-        )
-
+        self.student_name = self.name_entry.get().strip()
 
         if not self.student_name:
 
@@ -250,32 +205,25 @@ class StudentQuizApp:
 
             return
 
-
         self.connect_button.config(
             state="disabled"
         )
 
-
         self.status_label.config(
-            text=(
-                "Connecting to "
-                "quiz server..."
-            )
+            text="Connecting to quiz server..."
         )
 
-
-        # Networking must not block GUI
+        # Connect without freezing GUI
 
         threading.Thread(
-            target=
-                self.connect_to_server,
+            target=self.connect_to_server,
             daemon=True
         ).start()
 
 
-    # =================================================
+    # ==========================================
     # CONNECT TO SERVER
-    # =================================================
+    # ==========================================
 
     def connect_to_server(self):
 
@@ -286,29 +234,21 @@ class StudentQuizApp:
                 socket.SOCK_STREAM
             )
 
-
             self.client.connect(
-                (
-                    HOST,
-                    PORT
-                )
+                (HOST, PORT)
             )
 
-
-            # Server requests name
+            # Receive ENTER_NAME
 
             message = receive_message(
                 self.client
             )
 
-
             if message != "ENTER_NAME":
 
                 raise Exception(
-                    "Unexpected response "
-                    "from server."
+                    "Unexpected response from server."
                 )
-
 
             # Send student name
 
@@ -317,53 +257,37 @@ class StudentQuizApp:
                 self.student_name
             )
 
+            # Receive assigned quiz
 
-            # Receive assigned quiz ID
-
-            assigned_message = (
-                receive_message(
-                    self.client
-                )
+            assigned_message = receive_message(
+                self.client
             )
-
 
             if not assigned_message:
 
                 raise Exception(
-                    "Server closed "
-                    "the connection."
+                    "Server closed the connection."
                 )
 
-
-            if (
-                assigned_message
-                .startswith(
-                    "ASSIGNED_SET:"
-                )
+            if assigned_message.startswith(
+                "ASSIGNED_SET:"
             ):
 
-                self.quiz_name = (
-                    assigned_message
-                    .split(
-                        ":",
-                        1
-                    )[1]
-                )
+                self.quiz_name = assigned_message.split(
+                    ":",
+                    1
+                )[1]
 
             else:
 
-                self.quiz_name = (
-                    "Random Quiz"
-                )
+                self.quiz_name = "Random Quiz"
 
-
-            # Open quiz screen
+            # Open quiz screen safely
 
             self.root.after(
                 0,
                 self.show_quiz_screen
             )
-
 
         except ConnectionRefusedError:
 
@@ -371,13 +295,10 @@ class StudentQuizApp:
                 0,
                 self.connection_error,
                 (
-                    "Unable to connect "
-                    "to the quiz server.\n\n"
-                    "Please ask the professor "
-                    "to start the server."
+                    "Unable to connect to the quiz server.\n\n"
+                    "Please ask the professor to start the server."
                 )
             )
-
 
         except Exception as e:
 
@@ -388,14 +309,11 @@ class StudentQuizApp:
             )
 
 
-    # =================================================
+    # ==========================================
     # CONNECTION ERROR
-    # =================================================
+    # ==========================================
 
-    def connection_error(
-        self,
-        error
-    ):
+    def connection_error(self, error):
 
         messagebox.showerror(
             "Connection Error",
@@ -405,25 +323,21 @@ class StudentQuizApp:
         self.show_login_screen()
 
 
-    # =================================================
+    # ==========================================
     # QUIZ SCREEN
-    # =================================================
+    # ==========================================
 
     def show_quiz_screen(self):
 
-        # Remove login Enter binding
+        # Remove Enter binding from login
 
-        self.root.unbind(
-            "<Return>"
-        )
-
+        self.root.unbind("<Return>")
 
         self.clear_screen()
 
-
-        # -----------------------------
-        # Header
-        # -----------------------------
+        # ==========================================
+        # HEADER
+        # ==========================================
 
         header_frame = tk.Frame(
             self.container,
@@ -436,48 +350,36 @@ class StudentQuizApp:
             pady=(30, 10)
         )
 
-
         tk.Label(
             header_frame,
             text="CLASSROOM MCQ QUIZ",
-            font=(
-                "Arial",
-                24,
-                "bold"
-            ),
+            font=("Arial", 24, "bold"),
             bg=self.BG,
             fg=self.TEXT
         ).pack()
 
-
         tk.Label(
             header_frame,
             text=(
-                f"Student: "
-                f"{self.student_name}"
+                f"Student: {self.student_name}"
                 f"     |     "
                 f"{self.quiz_name}"
             ),
-            font=(
-                "Arial",
-                12
-            ),
+            font=("Arial", 12),
             bg=self.BG,
             fg=self.MUTED
         ).pack(
             pady=10
         )
 
-
-        # -----------------------------
-        # Quiz Card
-        # -----------------------------
+        # ==========================================
+        # QUIZ CARD
+        # ==========================================
 
         self.quiz_frame = tk.Frame(
             self.container,
             bg=self.CARD,
-            highlightbackground=
-                "#D1D5DB",
+            highlightbackground="#D1D5DB",
             highlightthickness=1
         )
 
@@ -488,22 +390,14 @@ class StudentQuizApp:
             pady=(10, 40)
         )
 
-
-        # -----------------------------
-        # Question
-        # -----------------------------
+        # ==========================================
+        # QUESTION
+        # ==========================================
 
         self.question_label = tk.Label(
             self.quiz_frame,
-            text=(
-                "Loading your "
-                "first question..."
-            ),
-            font=(
-                "Arial",
-                17,
-                "bold"
-            ),
+            text="Loading your first question...",
+            font=("Arial", 17, "bold"),
             bg=self.CARD,
             fg=self.TEXT,
             wraplength=650,
@@ -517,10 +411,9 @@ class StudentQuizApp:
             pady=(40, 25)
         )
 
-
-        # -----------------------------
-        # Options
-        # -----------------------------
+        # ==========================================
+        # OPTIONS
+        # ==========================================
 
         self.options_frame = tk.Frame(
             self.quiz_frame,
@@ -533,18 +426,14 @@ class StudentQuizApp:
             pady=10
         )
 
-
-        # -----------------------------
-        # Status
-        # -----------------------------
+        # ==========================================
+        # STATUS
+        # ==========================================
 
         self.status_text = tk.Label(
             self.quiz_frame,
             text="",
-            font=(
-                "Arial",
-                11
-            ),
+            font=("Arial", 11),
             bg=self.CARD,
             fg=self.MUTED
         )
@@ -553,29 +442,21 @@ class StudentQuizApp:
             pady=10
         )
 
-
-        # -----------------------------
-        # Submit Button
-        # -----------------------------
+        # ==========================================
+        # SUBMIT BUTTON
+        # ==========================================
 
         self.submit_button = tk.Button(
             self.quiz_frame,
             text="Submit Answer",
-            font=(
-                "Arial",
-                14,
-                "bold"
-            ),
+            font=("Arial", 14, "bold"),
             width=20,
             bg=self.PRIMARY,
             fg="#FFFFFF",
-            activebackground=
-                self.PRIMARY_ACTIVE,
-            activeforeground=
-                "#FFFFFF",
+            activebackground=self.PRIMARY_ACTIVE,
+            activeforeground="#FFFFFF",
             state="disabled",
-            command=
-                self.submit_answer
+            command=self.submit_answer
         )
 
         self.submit_button.pack(
@@ -583,21 +464,19 @@ class StudentQuizApp:
             ipady=8
         )
 
-
         # Receive first question
 
         threading.Thread(
-            target=
-                self.receive_question,
+            target=self.receive_first_question,
             daemon=True
         ).start()
 
 
-    # =================================================
-    # RECEIVE QUESTION
-    # =================================================
+    # ==========================================
+    # RECEIVE FIRST QUESTION
+    # ==========================================
 
-    def receive_question(self):
+    def receive_first_question(self):
 
         try:
 
@@ -605,21 +484,13 @@ class StudentQuizApp:
                 self.client
             )
 
-
             if not message:
 
                 raise Exception(
-                    "Connection to the "
-                    "server was closed."
+                    "Connection to the server was closed."
                 )
 
-
-            # Check for final result
-
-            if (
-                "Quiz Finished!"
-                in message
-            ):
+            if "Quiz Finished!" in message:
 
                 self.root.after(
                     0,
@@ -629,88 +500,62 @@ class StudentQuizApp:
 
                 return
 
-
-            # Display question
-
             self.root.after(
                 0,
                 self.display_question,
                 message
             )
 
-
         except Exception as e:
 
             self.root.after(
                 0,
-                messagebox.showerror,
-                "Connection Error",
+                self.show_network_error,
                 str(e)
             )
 
 
-    # =================================================
+    # ==========================================
     # DISPLAY QUESTION
-    # =================================================
+    # ==========================================
 
-    def display_question(
-        self,
-        message
-    ):
+    def display_question(self, message):
 
-        self.selected_answer.set(
-            ""
-        )
+        # Clear previous selection
 
+        self.selected_answer.set("")
 
         self.status_text.config(
             text=""
         )
 
+        # Remove previous options
 
-        # Remove old options
-
-        for widget in (
-            self.options_frame
-            .winfo_children()
-        ):
-
+        for widget in self.options_frame.winfo_children():
             widget.destroy()
 
+        # Split server message
 
-        # Split message
-
-        lines = message.split(
-            "\n"
-        )
-
+        lines = message.split("\n")
 
         question_lines = []
-
         options = []
-
 
         for line in lines:
 
             stripped = line.strip()
 
-
-            # Detect options
+            # Detect options 1. 2. 3. 4.
 
             if (
                 len(stripped) >= 2
-                and
-                stripped[0]
-                in "1234"
-                and
-                stripped[1]
-                == "."
+                and stripped[0] in "1234"
+                and stripped[1] == "."
             ):
 
                 options.append(
                     stripped
                 )
-
 
             elif stripped:
 
@@ -718,67 +563,53 @@ class StudentQuizApp:
                     stripped
                 )
 
+        # Build question text
 
-        # Create question text
-
-        question_text = (
-            "\n\n".join(
-                question_lines
-            )
+        question_text = "\n\n".join(
+            question_lines
         )
-
 
         self.question_label.config(
             text=question_text
         )
 
-
-        # Create radio buttons
+        # Create answer buttons
 
         for option in options:
 
             radio = tk.Radiobutton(
                 self.options_frame,
                 text=option,
-                variable=
-                    self.selected_answer,
-                value=
-                    option[0],
-                font=(
-                    "Arial",
-                    14
-                ),
+                variable=self.selected_answer,
+                value=option[0],
+                font=("Arial", 14),
                 bg=self.CARD,
                 fg=self.TEXT,
-                activebackground=
-                    self.CARD,
-                activeforeground=
-                    self.TEXT,
-                selectcolor=
-                    "#E5E7EB",
+                activebackground=self.CARD,
+                activeforeground=self.TEXT,
+                selectcolor="#E5E7EB",
                 anchor="w",
                 justify="left",
                 padx=15,
                 pady=10,
-                command=
-                    self.enable_submit
+                command=self.enable_submit
             )
-
 
             radio.pack(
                 fill="x",
                 pady=4
             )
 
+        # Disable until answer selected
 
         self.submit_button.config(
             state="disabled"
         )
 
 
-    # =================================================
+    # ==========================================
     # ENABLE SUBMIT
-    # =================================================
+    # ==========================================
 
     def enable_submit(self):
 
@@ -787,17 +618,13 @@ class StudentQuizApp:
         )
 
 
-    # =================================================
+    # ==========================================
     # SUBMIT ANSWER
-    # =================================================
+    # ==========================================
 
     def submit_answer(self):
 
-        answer = (
-            self.selected_answer
-            .get()
-        )
-
+        answer = self.selected_answer.get()
 
         if not answer:
 
@@ -808,61 +635,52 @@ class StudentQuizApp:
 
             return
 
+        # Prevent double submission
 
         self.submit_button.config(
             state="disabled"
         )
 
-
         self.status_text.config(
             text="Submitting answer..."
         )
 
+        # Send answer in background
 
         threading.Thread(
             target=self.send_answer,
-            args=(
-                answer,
-            ),
+            args=(answer,),
             daemon=True
         ).start()
 
 
-    # =================================================
-    # SEND ANSWER
-    # =================================================
+    # ==========================================
+    # SEND ANSWER AND RECEIVE NEXT QUESTION
+    # ==========================================
 
-    def send_answer(
-        self,
-        answer
-    ):
+    def send_answer(self, answer):
 
         try:
 
-            # Send selected option
+            # Send selected answer
 
             send_message(
                 self.client,
                 answer
             )
 
+            # Receive acknowledgement:
+            # "Answer submitted."
 
-            # Receive server acknowledgement
-
-            acknowledgement = (
-                receive_message(
-                    self.client
-                )
+            acknowledgement = receive_message(
+                self.client
             )
-
 
             if not acknowledgement:
 
                 raise Exception(
-                    "No response received "
-                    "from server."
+                    "Server closed the connection."
                 )
-
 
             # Show loading screen
 
@@ -871,26 +689,50 @@ class StudentQuizApp:
                 self.show_loading
             )
 
+            # Receive next question OR final result
 
-            # Receive next question
-            # or final result
+            next_message = receive_message(
+                self.client
+            )
 
-            self.receive_question()
+            if not next_message:
 
+                raise Exception(
+                    "Server closed the connection."
+                )
+
+            # Quiz completed
+
+            if "Quiz Finished!" in next_message:
+
+                self.root.after(
+                    0,
+                    self.show_result,
+                    next_message
+                )
+
+            # Next question
+
+            else:
+
+                self.root.after(
+                    0,
+                    self.display_question,
+                    next_message
+                )
 
         except Exception as e:
 
             self.root.after(
                 0,
-                messagebox.showerror,
-                "Error",
+                self.show_network_error,
                 str(e)
             )
 
 
-    # =================================================
-    # LOADING NEXT QUESTION
-    # =================================================
+    # ==========================================
+    # SHOW LOADING
+    # ==========================================
 
     def show_loading(self):
 
@@ -898,45 +740,48 @@ class StudentQuizApp:
             text="Answer submitted."
         )
 
-
         self.status_text.config(
-            text=(
-                "Loading next "
-                "question..."
-            )
+            text="Loading next question..."
+        )
+
+        # Remove old answer options
+
+        for widget in self.options_frame.winfo_children():
+            widget.destroy()
+
+        self.submit_button.config(
+            state="disabled"
         )
 
 
-        for widget in (
-            self.options_frame
-            .winfo_children()
-        ):
+    # ==========================================
+    # NETWORK ERROR
+    # ==========================================
 
-            widget.destroy()
+    def show_network_error(self, error):
+
+        messagebox.showerror(
+            "Connection Error",
+            error
+        )
 
 
-    # =================================================
+    # ==========================================
     # FINAL RESULT SCREEN
-    # =================================================
+    # ==========================================
 
-    def show_result(
-        self,
-        result
-    ):
+    def show_result(self, result):
 
         self.clear_screen()
-
 
         result_frame = tk.Frame(
             self.container,
             bg=self.CARD,
             padx=70,
             pady=50,
-            highlightbackground=
-                "#D1D5DB",
+            highlightbackground="#D1D5DB",
             highlightthickness=1
         )
-
 
         result_frame.place(
             relx=0.5,
@@ -944,23 +789,17 @@ class StudentQuizApp:
             anchor="center"
         )
 
-
-        # Completed Title
+        # Title
 
         tk.Label(
             result_frame,
             text="QUIZ COMPLETED",
-            font=(
-                "Arial",
-                28,
-                "bold"
-            ),
+            font=("Arial", 28, "bold"),
             bg=self.CARD,
             fg=self.SUCCESS
         ).pack(
             pady=(0, 20)
         )
-
 
         # Confirmation
 
@@ -970,26 +809,19 @@ class StudentQuizApp:
                 "Your answers have been "
                 "submitted successfully."
             ),
-            font=(
-                "Arial",
-                14
-            ),
+            font=("Arial", 14),
             bg=self.CARD,
             fg=self.TEXT
         ).pack(
             pady=10
         )
 
-
-        # Result Information
+        # Result information
 
         tk.Label(
             result_frame,
             text=result,
-            font=(
-                "Arial",
-                16
-            ),
+            font=("Arial", 16),
             bg=self.CARD,
             fg=self.TEXT,
             justify="left"
@@ -997,70 +829,56 @@ class StudentQuizApp:
             pady=30
         )
 
-
-        # Close Button
+        # Close button
 
         tk.Button(
             result_frame,
             text="Close",
-            font=(
-                "Arial",
-                14,
-                "bold"
-            ),
+            font=("Arial", 14, "bold"),
             width=15,
             bg=self.PRIMARY,
             fg="#FFFFFF",
-            activebackground=
-                self.PRIMARY_ACTIVE,
-            activeforeground=
-                "#FFFFFF",
-            command=
-                self.close_application
+            activebackground=self.PRIMARY_ACTIVE,
+            activeforeground="#FFFFFF",
+            command=self.close_application
         ).pack(
             pady=20,
             ipady=7
         )
 
 
-    # =================================================
+    # ==========================================
     # CLOSE APPLICATION
-    # =================================================
+    # ==========================================
 
     def close_application(self):
 
         try:
 
             if self.client:
-
                 self.client.close()
 
         except Exception:
-
             pass
-
 
         self.root.destroy()
 
 
-# =====================================================
+# ==============================================
 # START APPLICATION
-# =====================================================
+# ==============================================
 
 if __name__ == "__main__":
 
     root = tk.Tk()
 
-
     app = StudentQuizApp(
         root
     )
-
 
     root.protocol(
         "WM_DELETE_WINDOW",
         app.close_application
     )
-
 
     root.mainloop()
