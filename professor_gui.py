@@ -1,4 +1,5 @@
 import csv
+import json
 import os
 import subprocess
 import sys
@@ -7,6 +8,7 @@ from tkinter import ttk, messagebox
 
 RESULTS_FILE = "quiz_results.csv"
 LIVE_STATUS_FILE = "live_status.csv"
+CUSTOM_QUESTIONS_FILE = "custom_questions.json"
 
 
 class ProfessorDashboard:
@@ -14,10 +16,11 @@ class ProfessorDashboard:
     def __init__(self, root):
         self.root = root
         self.root.title("Professor Quiz Dashboard")
-        self.root.geometry("1150x800")
-        self.root.minsize(950, 700)
+        self.root.geometry("1200x820")
+        self.root.minsize(1000, 700)
 
         self.server_process = None
+        self.created_questions = []
 
         # Theme
         self.BG = "#F4F6F8"
@@ -26,6 +29,7 @@ class ProfessorDashboard:
         self.MUTED = "#6B7280"
         self.GREEN = "#16A34A"
         self.RED = "#DC2626"
+        self.BLUE = "#2563EB"
 
         self.root.configure(bg=self.BG)
 
@@ -178,7 +182,6 @@ class ProfessorDashboard:
             pady=(15, 8)
         )
 
-
         live_columns = (
             "student",
             "quiz_id",
@@ -187,14 +190,12 @@ class ProfessorDashboard:
             "connected"
         )
 
-
         self.live_table = ttk.Treeview(
             live_section,
             columns=live_columns,
             show="headings",
             height=5
         )
-
 
         live_headings = {
             "student": "Student",
@@ -204,14 +205,12 @@ class ProfessorDashboard:
             "connected": "Connected Time"
         }
 
-
         for column, heading in live_headings.items():
 
             self.live_table.heading(
                 column,
                 text=heading
             )
-
 
         self.live_table.column(
             "student",
@@ -241,7 +240,6 @@ class ProfessorDashboard:
             anchor="center"
         )
 
-
         self.live_table.pack(
             fill="both",
             expand=True,
@@ -266,7 +264,6 @@ class ProfessorDashboard:
             pady=(10, 15)
         )
 
-
         tk.Label(
             results_section,
             text="COMPLETED QUIZ RESULTS",
@@ -279,7 +276,6 @@ class ProfessorDashboard:
             pady=(15, 8)
         )
 
-
         table_frame = tk.Frame(
             results_section,
             bg=self.CARD
@@ -290,7 +286,6 @@ class ProfessorDashboard:
             expand=True
         )
 
-
         columns = (
             "student",
             "quiz_id",
@@ -300,14 +295,12 @@ class ProfessorDashboard:
             "time"
         )
 
-
         self.table = ttk.Treeview(
             table_frame,
             columns=columns,
             show="headings",
             height=6
         )
-
 
         headings = {
             "student": "Student",
@@ -318,14 +311,12 @@ class ProfessorDashboard:
             "time": "Submission Time"
         }
 
-
         for column, heading in headings.items():
 
             self.table.heading(
                 column,
                 text=heading
             )
-
 
         self.table.column(
             "student",
@@ -360,18 +351,15 @@ class ProfessorDashboard:
             width=170
         )
 
-
         scrollbar = ttk.Scrollbar(
             table_frame,
             orient="vertical",
             command=self.table.yview
         )
 
-
         self.table.configure(
             yscrollcommand=scrollbar.set
         )
-
 
         self.table.pack(
             side="left",
@@ -380,7 +368,6 @@ class ProfessorDashboard:
             padx=(15, 0),
             pady=(0, 15)
         )
-
 
         scrollbar.pack(
             side="right",
@@ -403,34 +390,45 @@ class ProfessorDashboard:
             pady=(0, 20)
         )
 
-
         self.server_button = tk.Button(
             button_frame,
             text="Start Quiz Server",
             font=("Arial", 12, "bold"),
-            width=18,
+            width=17,
             command=self.toggle_server
         )
 
         self.server_button.pack(
             side="left",
-            padx=8,
+            padx=6,
             ipady=7
         )
 
+        tk.Button(
+            button_frame,
+            text="Create Quiz",
+            font=("Arial", 12, "bold"),
+            width=15,
+            bg=self.BLUE,
+            fg="white",
+            command=self.open_quiz_creator
+        ).pack(
+            side="left",
+            padx=6,
+            ipady=7
+        )
 
         tk.Button(
             button_frame,
             text="Refresh Dashboard",
             font=("Arial", 12, "bold"),
-            width=18,
+            width=17,
             command=self.load_all_data
         ).pack(
             side="left",
-            padx=8,
+            padx=6,
             ipady=7
         )
-
 
         tk.Button(
             button_frame,
@@ -440,7 +438,7 @@ class ProfessorDashboard:
             command=self.open_results
         ).pack(
             side="left",
-            padx=8,
+            padx=6,
             ipady=7
         )
 
@@ -469,7 +467,6 @@ class ProfessorDashboard:
             padx=7
         )
 
-
         tk.Label(
             card,
             text=title,
@@ -477,7 +474,6 @@ class ProfessorDashboard:
             bg=self.CARD,
             fg=self.MUTED
         ).pack()
-
 
         value_label = tk.Label(
             card,
@@ -489,8 +485,432 @@ class ProfessorDashboard:
 
         value_label.pack()
 
-
         return value_label
+
+
+    # ==================================================
+    # QUIZ CREATOR
+    # ==================================================
+
+    def open_quiz_creator(self):
+
+        self.created_questions = []
+
+        self.creator = tk.Toplevel(
+            self.root
+        )
+
+        self.creator.title(
+            "Professor Quiz Creator"
+        )
+
+        self.creator.geometry(
+            "900x850"
+        )
+
+        self.creator.minsize(
+           800,
+           750
+        )
+
+        self.creator.configure(
+            bg=self.BG
+        )
+
+        self.creator.grab_set()
+
+
+        # Header
+
+        tk.Label(
+            self.creator,
+            text="CREATE CLASSROOM QUIZ",
+            font=("Arial", 24, "bold"),
+            bg=self.BG,
+            fg=self.TEXT
+        ).pack(
+            pady=(25, 5)
+        )
+
+        tk.Label(
+            self.creator,
+            text="Create questions without editing Python code",
+            font=("Arial", 12),
+            bg=self.BG,
+            fg=self.MUTED
+        ).pack(
+            pady=(0, 15)
+        )
+
+
+        # Main form
+
+        form = tk.Frame(
+         self.creator,
+         bg=self.CARD,
+         padx=40,
+         pady=15
+       )
+        form.pack(
+            fill="both",
+            expand=True,
+            padx=50,
+            pady=15
+        )
+
+
+        # Question
+
+        tk.Label(
+            form,
+            text="Question",
+            font=("Arial", 12, "bold"),
+            bg=self.CARD,
+            fg=self.TEXT
+        ).pack(
+            anchor="w"
+        )
+
+        self.question_entry = tk.Text(
+            form,
+            height=3,
+            font=("Arial", 13),
+            wrap="word"
+        )
+
+        self.question_entry.pack(
+            fill="x",
+            pady=(5, 15)
+        )
+
+
+        # Options
+
+        self.option_entries = []
+
+        for number in range(
+            1,
+            5
+        ):
+
+            tk.Label(
+                form,
+                text=f"Option {number}",
+                font=("Arial", 11, "bold"),
+                bg=self.CARD,
+                fg=self.TEXT
+            ).pack(
+                anchor="w"
+            )
+
+            entry = tk.Entry(
+                form,
+                font=("Arial", 12)
+            )
+
+            entry.pack(
+                fill="x",
+                pady=(4, 10),
+                ipady=5
+            )
+
+            self.option_entries.append(
+                entry
+            )
+
+
+        # Correct answer
+
+        answer_frame = tk.Frame(
+            form,
+            bg=self.CARD
+        )
+
+        answer_frame.pack(
+            fill="x",
+            pady=10
+        )
+
+        tk.Label(
+            answer_frame,
+            text="Correct Answer:",
+            font=("Arial", 12, "bold"),
+            bg=self.CARD,
+            fg=self.TEXT
+        ).pack(
+            side="left"
+        )
+
+        self.correct_answer = tk.StringVar(
+            value="1"
+        )
+
+        answer_menu = ttk.Combobox(
+            answer_frame,
+            textvariable=self.correct_answer,
+            values=[
+                "1",
+                "2",
+                "3",
+                "4"
+            ],
+            width=8,
+            state="readonly"
+        )
+
+        answer_menu.pack(
+            side="left",
+            padx=15
+        )
+
+
+        # Question counter
+
+        self.question_count_label = tk.Label(
+            form,
+            text="Questions Added: 0",
+            font=("Arial", 12, "bold"),
+            bg=self.CARD,
+            fg=self.BLUE
+        )
+
+        self.question_count_label.pack(
+            pady=10
+        )
+
+
+        # Creator buttons
+
+        creator_buttons = tk.Frame(
+            form,
+            bg=self.CARD
+        )
+
+        creator_buttons.pack(
+            pady=15
+        )
+
+        tk.Button(
+            creator_buttons,
+            text="Add Question",
+            font=("Arial", 12, "bold"),
+            width=15,
+            bg=self.BLUE,
+            fg="white",
+            command=self.add_question
+        ).pack(
+            side="left",
+            padx=8,
+            ipady=6
+        )
+
+        tk.Button(
+            creator_buttons,
+            text="Save Quiz",
+            font=("Arial", 12, "bold"),
+            width=15,
+            bg=self.GREEN,
+            fg="white",
+            command=self.save_custom_quiz
+        ).pack(
+            side="left",
+            padx=8,
+            ipady=6
+        )
+
+        tk.Button(
+            creator_buttons,
+            text="Close",
+            font=("Arial", 12),
+            width=12,
+            command=self.creator.destroy
+        ).pack(
+            side="left",
+            padx=8,
+            ipady=6
+        )
+
+
+    # ==================================================
+    # ADD QUESTION
+    # ==================================================
+
+    def add_question(self):
+
+        question = (
+            self.question_entry
+            .get(
+                "1.0",
+                "end"
+            )
+            .strip()
+        )
+
+        options = []
+
+        for entry in self.option_entries:
+
+            option = (
+                entry
+                .get()
+                .strip()
+            )
+
+            options.append(
+                option
+            )
+
+
+        if not question:
+
+            messagebox.showwarning(
+                "Missing Question",
+                "Please enter a question."
+            )
+
+            return
+
+
+        if any(
+            not option
+            for option in options
+        ):
+
+            messagebox.showwarning(
+                "Missing Options",
+                "Please enter all four answer options."
+            )
+
+            return
+
+
+        formatted_options = [
+
+            f"1. {options[0]}",
+
+            f"2. {options[1]}",
+
+            f"3. {options[2]}",
+
+            f"4. {options[3]}"
+        ]
+
+
+        question_data = {
+
+            "question":
+                question,
+
+            "options":
+                formatted_options,
+
+            "answer":
+                self.correct_answer.get()
+        }
+
+
+        self.created_questions.append(
+            question_data
+        )
+
+
+        self.question_count_label.config(
+            text=(
+                "Questions Added: "
+                f"{len(self.created_questions)}"
+            )
+        )
+
+
+        # Clear form
+
+        self.question_entry.delete(
+            "1.0",
+            "end"
+        )
+
+        for entry in self.option_entries:
+
+            entry.delete(
+                0,
+                "end"
+            )
+
+
+        self.correct_answer.set(
+            "1"
+        )
+
+
+        self.question_entry.focus_set()
+
+
+        messagebox.showinfo(
+            "Question Added",
+            (
+                "Question added successfully.\n\n"
+                f"Total questions: "
+                f"{len(self.created_questions)}"
+            )
+        )
+
+
+    # ==================================================
+    # SAVE CUSTOM QUIZ
+    # ==================================================
+
+    def save_custom_quiz(self):
+
+        if not self.created_questions:
+
+            messagebox.showwarning(
+                "No Questions",
+                (
+                    "Please add at least one "
+                    "question before saving."
+                )
+            )
+
+            return
+
+
+        try:
+
+            with open(
+                CUSTOM_QUESTIONS_FILE,
+                "w",
+                encoding="utf-8"
+            ) as file:
+
+                json.dump(
+                    self.created_questions,
+                    file,
+                    indent=4,
+                    ensure_ascii=False
+                )
+
+
+            messagebox.showinfo(
+                "Quiz Saved",
+                (
+                    "Quiz saved successfully!\n\n"
+                    f"Questions: "
+                    f"{len(self.created_questions)}\n\n"
+                    f"Saved to: "
+                    f"{CUSTOM_QUESTIONS_FILE}"
+                )
+            )
+
+
+        except Exception as e:
+
+            messagebox.showerror(
+                "Save Error",
+                (
+                    "Unable to save quiz:\n"
+                    f"{e}"
+                )
+            )
 
 
     # ==================================================
@@ -703,10 +1123,6 @@ class ProfessorDashboard:
 
             return
 
-
-        # ------------------------------
-        # CALCULATE STATISTICS
-        # ------------------------------
 
         percentages = []
 

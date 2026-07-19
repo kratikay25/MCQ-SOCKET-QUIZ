@@ -3,6 +3,7 @@ import threading
 import random
 import csv
 import os
+import json
 from datetime import datetime
 
 from config import HOST, PORT, MAX_CLIENTS
@@ -18,6 +19,7 @@ QUESTIONS_PER_STUDENT = 5
 
 RESULTS_FILE = "quiz_results.csv"
 LIVE_STATUS_FILE = "live_status.csv"
+CUSTOM_QUESTIONS_FILE = "custom_quiz.json"
 
 
 # =====================================================
@@ -45,7 +47,8 @@ def save_result_to_csv(result):
     with open(
         RESULTS_FILE,
         "a",
-        newline=""
+        newline="",
+        encoding="utf-8"
     ) as file:
 
         writer = csv.writer(file)
@@ -84,7 +87,8 @@ def update_live_status_file():
         with open(
             LIVE_STATUS_FILE,
             "w",
-            newline=""
+            newline="",
+            encoding="utf-8"
         ) as file:
 
             writer = csv.writer(file)
@@ -114,14 +118,13 @@ def update_live_status_file():
 
 def add_active_student(
     quiz_id,
-    student_name
+    student_name,
+    total_questions
 ):
 
     with live_status_lock:
 
-        active_students[
-            quiz_id
-        ] = {
+        active_students[quiz_id] = {
 
             "name":
                 student_name,
@@ -130,7 +133,7 @@ def add_active_student(
                 quiz_id,
 
             "progress":
-                f"0/{QUESTIONS_PER_STUDENT}",
+                f"0/{total_questions}",
 
             "status":
                 "IN PROGRESS",
@@ -138,7 +141,10 @@ def add_active_student(
             "connected_time":
                 datetime.now().strftime(
                     "%H:%M:%S"
-                )
+                ),
+
+            "total_questions":
+                total_questions
         }
 
     update_live_status_file()
@@ -157,6 +163,14 @@ def update_student_progress(
 
         if quiz_id in active_students:
 
+            total_questions = (
+                active_students[
+                    quiz_id
+                ][
+                    "total_questions"
+                ]
+            )
+
             active_students[
                 quiz_id
             ][
@@ -164,7 +178,7 @@ def update_student_progress(
             ] = (
 
                 f"{completed_questions}/"
-                f"{QUESTIONS_PER_STUDENT}"
+                f"{total_questions}"
             )
 
     update_live_status_file()
@@ -182,14 +196,22 @@ def mark_student_completed(
 
         if quiz_id in active_students:
 
+            total_questions = (
+                active_students[
+                    quiz_id
+                ][
+                    "total_questions"
+                ]
+            )
+
             active_students[
                 quiz_id
             ][
                 "progress"
             ] = (
 
-                f"{QUESTIONS_PER_STUDENT}/"
-                f"{QUESTIONS_PER_STUDENT}"
+                f"{total_questions}/"
+                f"{total_questions}"
             )
 
             active_students[
@@ -199,6 +221,99 @@ def mark_student_completed(
             ] = "COMPLETED"
 
     update_live_status_file()
+
+
+# =====================================================
+# GENERATE QUIZ
+# =====================================================
+
+def generate_quiz():
+
+    # -------------------------------------------------
+    # FIRST TRY PROFESSOR-CREATED QUIZ
+    # -------------------------------------------------
+
+    if os.path.exists(
+        CUSTOM_QUESTIONS_FILE
+    ):
+
+        try:
+
+            with open(
+                CUSTOM_QUESTIONS_FILE,
+                "r",
+                encoding="utf-8"
+            ) as file:
+
+                custom_questions = json.load(
+                    file
+                )
+
+            if (
+                isinstance(
+                    custom_questions,
+                    list
+                )
+                and
+                len(custom_questions) > 0
+            ):
+
+                print(
+                    "\nProfessor-created quiz loaded."
+                )
+
+                print(
+                    f"Questions: "
+                    f"{len(custom_questions)}"
+                )
+
+                return (
+                    custom_questions.copy(),
+                    "Professor Quiz"
+                )
+
+        except Exception as e:
+
+            print(
+                "\nUnable to load "
+                "professor-created quiz:"
+            )
+
+            print(
+                e
+            )
+
+            print(
+                "Using default question bank."
+            )
+
+
+    # -------------------------------------------------
+    # FALLBACK TO RANDOM DEFAULT QUESTIONS
+    # -------------------------------------------------
+
+    number_of_questions = min(
+        QUESTIONS_PER_STUDENT,
+        len(questions)
+    )
+
+    random_quiz = random.sample(
+        questions,
+        number_of_questions
+    )
+
+    print(
+        "\nNo professor-created quiz found."
+    )
+
+    print(
+        "Using randomized default quiz."
+    )
+
+    return (
+        random_quiz,
+        "Random Quiz"
+    )
 
 
 # =====================================================
@@ -226,23 +341,6 @@ server.bind(
 server.listen(
     MAX_CLIENTS
 )
-
-
-# =====================================================
-# GENERATE RANDOM QUIZ
-# =====================================================
-
-def generate_quiz():
-
-    number_of_questions = min(
-        QUESTIONS_PER_STUDENT,
-        len(questions)
-    )
-
-    return random.sample(
-        questions,
-        number_of_questions
-    )
 
 
 # =====================================================
@@ -322,9 +420,9 @@ def handle_student(
         )
 
 
-        # -----------------------------------------
+        # -------------------------------------------------
         # REQUEST STUDENT NAME
-        # -----------------------------------------
+        # -------------------------------------------------
 
         send_message(
             client_socket,
@@ -340,11 +438,32 @@ def handle_student(
             return
 
 
-        # -----------------------------------------
-        # CREATE QUIZ
-        # -----------------------------------------
+        # -------------------------------------------------
+        # GENERATE / LOAD QUIZ
+        # -------------------------------------------------
 
-        student_quiz = generate_quiz()
+        student_quiz, quiz_type = (
+            generate_quiz()
+        )
+
+        total_questions = len(
+            student_quiz
+        )
+
+        if total_questions == 0:
+
+            send_message(
+                client_socket,
+                "Quiz Finished!\n\n"
+                "No questions are currently available."
+            )
+
+            return
+
+
+        # -------------------------------------------------
+        # CREATE QUIZ ID
+        # -------------------------------------------------
 
         quiz_id = (
             datetime.now()
@@ -355,13 +474,18 @@ def handle_student(
 
 
         print(
-            f"Student connected: "
+            f"\nStudent connected: "
             f"{student_name}"
         )
 
         print(
-            f"Generated randomized quiz "
-            f"for {student_name}"
+            f"Quiz Type: "
+            f"{quiz_type}"
+        )
+
+        print(
+            f"Questions: "
+            f"{total_questions}"
         )
 
         print(
@@ -370,25 +494,26 @@ def handle_student(
         )
 
 
-        # -----------------------------------------
-        # ADD TO LIVE DASHBOARD
-        # -----------------------------------------
+        # -------------------------------------------------
+        # ADD STUDENT TO LIVE DASHBOARD
+        # -------------------------------------------------
 
         add_active_student(
             quiz_id,
-            student_name
+            student_name,
+            total_questions
         )
 
 
-        # -----------------------------------------
+        # -------------------------------------------------
         # SEND QUIZ INFORMATION
-        # -----------------------------------------
+        # -------------------------------------------------
 
         send_message(
             client_socket,
 
             f"ASSIGNED_SET:"
-            f"Random Quiz "
+            f"{quiz_type} "
             f"{quiz_id[-4:]}"
         )
 
@@ -396,9 +521,9 @@ def handle_student(
         score = 0
 
 
-        # =========================================
+        # =================================================
         # SEND QUESTIONS
-        # =========================================
+        # =================================================
 
         for number, question in enumerate(
             student_quiz,
@@ -409,7 +534,7 @@ def handle_student(
 
                 f"Question "
                 f"{number}/"
-                f"{len(student_quiz)}"
+                f"{total_questions}"
                 f"\n\n"
 
                 f"{question['question']}"
@@ -439,23 +564,26 @@ def handle_student(
                 return
 
 
-            # -------------------------------------
+            # -------------------------------------------------
             # CHECK ANSWER
-            # -------------------------------------
+            # -------------------------------------------------
 
             if (
-                answer
-                == question[
-                    "answer"
-                ]
+                str(answer)
+                ==
+                str(
+                    question[
+                        "answer"
+                    ]
+                )
             ):
 
                 score += 1
 
 
-            # -------------------------------------
+            # -------------------------------------------------
             # UPDATE LIVE PROGRESS
-            # -------------------------------------
+            # -------------------------------------------------
 
             update_student_progress(
                 quiz_id,
@@ -463,9 +591,9 @@ def handle_student(
             )
 
 
-            # -------------------------------------
+            # -------------------------------------------------
             # ACKNOWLEDGE ANSWER
-            # -------------------------------------
+            # -------------------------------------------------
 
             send_message(
                 client_socket,
@@ -473,13 +601,9 @@ def handle_student(
             )
 
 
-        # =========================================
+        # =================================================
         # CALCULATE RESULT
-        # =========================================
-
-        total_questions = len(
-            student_quiz
-        )
+        # =================================================
 
         percentage = round(
 
@@ -495,9 +619,9 @@ def handle_student(
         )
 
 
-        # =========================================
+        # =================================================
         # CREATE RESULT
-        # =========================================
+        # =================================================
 
         result_data = {
 
@@ -519,9 +643,9 @@ def handle_student(
         }
 
 
-        # -----------------------------------------
+        # -------------------------------------------------
         # STORE RESULT IN MEMORY
-        # -----------------------------------------
+        # -------------------------------------------------
 
         with results_lock:
 
@@ -530,27 +654,27 @@ def handle_student(
             )
 
 
-        # -----------------------------------------
-        # SAVE PERMANENT RESULT
-        # -----------------------------------------
+        # -------------------------------------------------
+        # SAVE RESULT TO CSV
+        # -------------------------------------------------
 
         save_result_to_csv(
             result_data
         )
 
 
-        # -----------------------------------------
-        # UPDATE LIVE STATUS
-        # -----------------------------------------
+        # -------------------------------------------------
+        # UPDATE LIVE DASHBOARD
+        # -------------------------------------------------
 
         mark_student_completed(
             quiz_id
         )
 
 
-        # =========================================
+        # =================================================
         # SEND FINAL RESULT
-        # =========================================
+        # =================================================
 
         final_result = (
 
@@ -581,9 +705,9 @@ def handle_student(
         )
 
 
-        # =========================================
+        # =================================================
         # TERMINAL OUTPUT
-        # =========================================
+        # =================================================
 
         print(
             f"\nQuiz submitted by: "
@@ -654,12 +778,12 @@ print(
 )
 
 print(
-    f"Questions in Bank: "
+    f"Default Questions in Bank: "
     f"{len(questions)}"
 )
 
 print(
-    f"Questions Per Student: "
+    f"Default Questions Per Student: "
     f"{QUESTIONS_PER_STUDENT}"
 )
 
@@ -679,6 +803,11 @@ print(
 )
 
 print(
+    f"Custom Quiz File: "
+    f"{CUSTOM_QUESTIONS_FILE}"
+)
+
+print(
     "\nWaiting for students "
     "to connect..."
 )
@@ -687,6 +816,10 @@ print(
     "=" * 70
 )
 
+
+# =====================================================
+# ACCEPT STUDENT CONNECTIONS
+# =====================================================
 
 try:
 
